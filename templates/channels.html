@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}渠道状态 - Nanobot 管理界面{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>渠道状态</h2>
+    <button class="btn btn-refresh" onclick="loadChannels()">刷新</button>
+</div>
+
+<div class="channels-container">
+    <div class="loading" id="channels-loading">加载中...</div>
+    <div class="channels-grid" id="channels-grid"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const channelInfo = {
+    telegram: { name: 'Telegram', icon: '✈️', description: '即时通讯应用' },
+    whatsapp: { name: 'WhatsApp', icon: '💬', description: 'Facebook 即时通讯' },
+    discord: { name: 'Discord', icon: '🎮', description: '游戏社区聊天' },
+    feishu: { name: '飞书', icon: '📝', description: '字节跳动企业协作' },
+    dingtalk: { name: '钉钉', icon: '🔔', description: '阿里企业协作' },
+    slack: { name: 'Slack', icon: '💼', description: '企业团队协作' },
+    email: { name: 'Email', icon: '📧', description: '电子邮件' },
+    qq: { name: 'QQ', icon: '🐧', description: '腾讯即时通讯' },
+    mochat: { name: 'Mochat', icon: '💻', description: '企业微信营销' }
+};
+
+async function loadChannels() {
+    try {
+        const res = await fetch('/api/channels');
+        const data = await res.json();
+
+        document.getElementById('channels-loading').style.display = 'none';
+
+        const grid = document.getElementById('channels-grid');
+        grid.innerHTML = '';
+
+        if (data.channels) {
+            Object.entries(data.channels).forEach(([name, info]) => {
+                const channelMeta = channelInfo[name] || { name: name, icon: '📱', description: '' };
+                const card = document.createElement('div');
+                card.className = `channel-card ${info.enabled ? 'enabled' : 'disabled'}`;
+                card.innerHTML = `
+                    <div class="channel-icon">${channelMeta.icon}</div>
+                    <div class="channel-info">
+                        <h3>${channelMeta.name}</h3>
+                        <p>${channelMeta.description}</p>
+                    </div>
+                    <div class="channel-status">
+                        <span class="status-badge ${info.enabled ? 'success' : 'disabled'}">
+                            ${info.enabled ? '已启用' : '已禁用'}
+                        </span>
+                    </div>
+                    <div class="channel-details">
+                        <span>状态: ${info.status}</span>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        if (!data.channels || Object.keys(data.channels).length === 0) {
+            grid.innerHTML = '<div class="empty">暂无渠道配置</div>';
+        }
+
+    } catch (error) {
+        console.error('Failed to load channels:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadChannels);
+</script>
+{% endblock %}

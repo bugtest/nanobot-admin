@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}对话 - Nanobot 管理界面{% endblock %}
+
+{% block content %}
+<div class="chat-page">
+    <div class="chat-header">
+        <h2>与 Nanobot 对话</h2>
+        <button class="btn btn-danger" onclick="clearChat()">清空对话</button>
+    </div>
+
+    <div class="chat-container" id="chat-container">
+        <div class="chat-messages" id="chat-messages">
+            <div class="message message-system">
+                <div class="message-content">欢迎使用 Nanobot Web 对话功能。请在下方输入消息开始对话。</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="chat-input-container">
+        <form id="chat-form" class="chat-input-form">
+            <input
+                type="text"
+                id="chat-input"
+                class="chat-input"
+                placeholder="输入消息... (按 Enter 发送)"
+                autocomplete="off"
+            >
+            <button type="submit" class="btn btn-primary">发送</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let isLoading = false;
+
+async function loadHistory() {
+    try {
+        const res = await fetch('/api/chat/history?session=web:chat');
+        const data = await res.json();
+
+        if (data.messages && data.messages.length > 0) {
+            const container = document.getElementById('chat-messages');
+            container.innerHTML = '';
+
+            data.messages.forEach(msg => {
+                addMessage(msg.role, msg.content);
+            });
+        }
+    } catch (error) {
+        console.error('Failed to load history:', error);
+    }
+}
+
+function addMessage(role, content) {
+    const container = document.getElementById('chat-messages');
+    const div = document.createElement('div');
+    div.className = `message message-${role}`;
+
+    const time = new Date().toLocaleTimeString();
+    div.innerHTML = `
+        <div class="message-header">
+            <span class="message-role">${role === 'user' ? '你' : 'Nanobot'}</span>
+            <span class="message-time">${time}</span>
+        </div>
+        <div class="message-content">${escapeHtml(content)}</div>
+    `;
+
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+}
+
+async function sendMessage() {
+    if (isLoading) return;
+
+    const input = document.getElementById('chat-input');
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    // Show user message immediately
+    addMessage('user', message);
+    input.value = '';
+
+    // Show loading
+    isLoading = true;
+    const container = document.getElementById('chat-messages');
+    const loadingDiv = document.createElement('div');
+    loadingDiv.className = 'message message-assistant loading-message';
+    loadingDiv.id = 'loading-indicator';
+    loadingDiv.innerHTML = '<div class="message-content">思考中...</div>';
+    container.appendChild(loadingDiv);
+    container.scrollTop = container.scrollHeight;
+
+    try {
+        const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: message,
+                session: 'web:chat'
+            })
+        });
+
+        const data = await res.json();
+
+        // Remove loading
+        document.getElementById('loading-indicator')?.remove();
+
+        if (data.response) {
+            addMessage('assistant', data.response);
+        } else if (data.error) {
+            addMessage('assistant', '错误: ' + data.error);
+        }
+    } catch (error) {
+        document.getElementById('loading-indicator')?.remove();
+        addMessage('assistant', '请求失败: ' + error.message);
+    }
+
+    isLoading = false;
+}
+
+async function clearChat() {
+    if (!confirm('确定要清空当前对话吗？')) return;
+
+    try {
+        await fetch('/api/chat/clear?session=web:chat', { method: 'POST' });
+        document.getElementById('chat-messages').innerHTML = `
+            <div class="message message-system">
+                <div class="message-content">对话已清空</div>
+            </div>
+        `;
+    } catch (error) {
+        console.error('Failed to clear chat:', error);
+    }
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML.replace(/\n/g, '<br>');
+}
+
+// Form submit
+document.getElementById('chat-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    sendMessage();
+});
+
+// Load history on page load
+document.addEventListener('DOMContentLoaded', loadHistory);
+</script>
+{% endblock %}

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}会话管理 - Nanobot 管理界面{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>会话管理</h2>
+    <button class="btn btn-refresh" onclick="loadSessions()">刷新</button>
+</div>
+
+<div class="sessions-container">
+    <div class="sessions-list-section">
+        <h3>所有会话</h3>
+        <div class="loading" id="sessions-loading">加载中...</div>
+        <table class="data-table" id="sessions-table" style="display: none;">
+            <thead>
+                <tr>
+                    <th>会话 ID</th>
+                    <th>创建时间</th>
+                    <th>更新时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="sessions-tbody"></tbody>
+        </table>
+    </div>
+
+    <div class="session-detail-section" id="session-detail" style="display: none;">
+        <h3>会话详情</h3>
+        <div class="detail-header">
+            <span id="detail-key"></span>
+            <button class="btn btn-danger" onclick="clearSession()">清空会话</button>
+        </div>
+        <div class="detail-meta">
+            <span>消息数: <strong id="detail-count">0</strong></span>
+            <span>创建时间: <strong id="detail-created">-</strong></span>
+        </div>
+        <div class="messages-container" id="messages-container"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentSessionKey = null;
+
+async function loadSessions() {
+    try {
+        const res = await fetch('/api/sessions');
+        const data = await res.json();
+
+        document.getElementById('sessions-loading').style.display = 'none';
+
+        if (data.sessions && data.sessions.length > 0) {
+            document.getElementById('sessions-table').style.display = 'table';
+            const tbody = document.getElementById('sessions-tbody');
+            tbody.innerHTML = '';
+
+            data.sessions.forEach(session => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><a href="#" onclick="viewSession('${session.key}')">${session.key}</a></td>
+                    <td>${session.created_at ? new Date(session.created_at).toLocaleString() : '-'}</td>
+                    <td>${session.updated_at ? new Date(session.updated_at).toLocaleString() : '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-danger" onclick="deleteSession('${session.key}')">删除</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } else {
+            document.getElementById('sessions-tbody').innerHTML = '<tr><td colspan="4" class="empty">暂无会话</td></tr>';
+        }
+    } catch (error) {
+        console.error('Failed to load sessions:', error);
+    }
+}
+
+async function viewSession(key) {
+    currentSessionKey = key;
+    try {
+        const res = await fetch(`/api/sessions/${key}`);
+        const data = await res.json();
+
+        document.getElementById('session-detail').style.display = 'block';
+        document.getElementById('detail-key').textContent = data.key;
+        document.getElementById('detail-count').textContent = data.message_count;
+        document.getElementById('detail-created').textContent = data.created_at ? new Date(data.created_at).toLocaleString() : '-';
+
+        const container = document.getElementById('messages-container');
+        container.innerHTML = '';
+
+        if (data.messages && data.messages.length > 0) {
+            data.messages.forEach(msg => {
+                const div = document.createElement('div');
+                div.className = `message message-${msg.role}`;
+                div.innerHTML = `
+                    <div class="message-header">
+                        <span class="message-role">${msg.role}</span>
+                        <span class="message-time">${msg.timestamp ? new Date(msg.timestamp).toLocaleString() : ''}</span>
+                    </div>
+                    <div class="message-content">${escapeHtml(msg.content)}</div>
+                `;
+                container.appendChild(div);
+            });
+        } else {
+            container.innerHTML = '<div class="empty">暂无消息</div>';
+        }
+    } catch (error) {
+        console.error('Failed to load session:', error);
+    }
+}
+
+async function clearSession() {
+    if (!currentSessionKey || !confirm('确定要清空此会话吗？')) return;
+
+    try {
+        const res = await fetch(`/api/sessions/${currentSessionKey}`, { method: 'DELETE' });
+        const data = await res.json();
+
+        if (data.success) {
+            alert('会话已清空');
+            loadSessions();
+            document.getElementById('session-detail').style.display = 'none';
+        }
+    } catch (error) {
+        console.error('Failed to clear session:', error);
+    }
+}
+
+async function deleteSession(key) {
+    if (!confirm('确定要删除此会话吗？')) return;
+
+    try {
+        const res = await fetch(`/api/sessions/${key}`, { method: 'DELETE' });
+        const data = await res.json();
+
+        if (data.success) {
+            loadSessions();
+            if (currentSessionKey === key) {
+                document.getElementById('session-detail').style.display = 'none';
+            }
+        }
+    } catch (error) {
+        console.error('Failed to delete session:', error);
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+document.addEventListener('DOMContentLoaded', loadSessions);
+</script>
+{% endblock %}

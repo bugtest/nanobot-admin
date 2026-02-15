@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - Nanobot 管理界面{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <h2>系统概览</h2>
+
+    <div class="stats-grid" id="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">💬</div>
+            <div class="stat-info">
+                <span class="stat-value" id="session-count">-</span>
+                <span class="stat-label">会话总数</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📱</div>
+            <div class="stat-info">
+                <span class="stat-value" id="channel-count">-</span>
+                <span class="stat-label">已启用渠道</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">🤖</div>
+            <div class="stat-info">
+                <span class="stat-value" id="agent-count">-</span>
+                <span class="stat-label">Agent 配置</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">🔌</div>
+            <div class="stat-info">
+                <span class="stat-value" id="provider-count">-</span>
+                <span class="stat-label">LLM 提供商</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="sections-grid">
+        <div class="section">
+            <h3>最近会话</h3>
+            <div class="loading" id="recent-sessions-loading">加载中...</div>
+            <ul class="session-list" id="recent-sessions"></ul>
+        </div>
+
+        <div class="section">
+            <h3>渠道状态</h3>
+            <div class="loading" id="channels-loading">加载中...</div>
+            <ul class="channel-list" id="channel-status"></ul>
+        </div>
+    </div>
+
+    <div class="section system-info">
+        <h3>系统信息</h3>
+        <table class="info-table">
+            <tr>
+                <td>状态</td>
+                <td><span class="status-badge success" id="system-status">运行中</span></td>
+            </tr>
+            <tr>
+                <td>版本</td>
+                <td id="system-version">-</td>
+            </tr>
+            <tr>
+                <td>配置加载</td>
+                <td id="config-status">-</td>
+            </tr>
+            <tr>
+                <td>更新时间</td>
+                <td id="last-update">-</td>
+            </tr>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadDashboard() {
+    try {
+        const [statusRes, sessionsRes, channelsRes] = await Promise.all([
+            fetch('/api/status'),
+            fetch('/api/sessions'),
+            fetch('/api/channels')
+        ]);
+
+        const status = await statusRes.json();
+        const sessions = await sessionsRes.json();
+        const channels = await channelsRes.json();
+
+        // Update stats
+        document.getElementById('session-count').textContent = status.sessions_count || 0;
+        document.getElementById('channel-count').textContent = status.enabled_channels?.length || 0;
+        document.getElementById('system-version').textContent = status.version || '-';
+        document.getElementById('config-status').textContent = status.config_loaded ? '已加载' : '未加载';
+        document.getElementById('last-update').textContent = new Date(status.timestamp).toLocaleString();
+
+        // Update recent sessions
+        const sessionsList = document.getElementById('recent-sessions');
+        document.getElementById('recent-sessions-loading').style.display = 'none';
+        if (sessions.sessions && sessions.sessions.length > 0) {
+            sessions.sessions.slice(0, 5).forEach(session => {
+                const li = document.createElement('li');
+                const date = session.updated_at ? new Date(session.updated_at).toLocaleString() : '-';
+                li.innerHTML = `
+                    <span class="session-key">${session.key}</span>
+                    <span class="session-date">${date}</span>
+                `;
+                sessionsList.appendChild(li);
+            });
+        } else {
+            sessionsList.innerHTML = '<li class="empty">暂无会话</li>';
+        }
+
+        // Update channel status
+        const channelsList = document.getElementById('channel-status');
+        document.getElementById('channels-loading').style.display = 'none';
+        if (channels.channels) {
+            Object.entries(channels.channels).forEach(([name, info]) => {
+                const li = document.createElement('li');
+                const statusClass = info.enabled ? 'success' : 'disabled';
+                li.innerHTML = `
+                    <span class="channel-name">${name}</span>
+                    <span class="status-badge ${statusClass}">${info.enabled ? '已启用' : '已禁用'}</span>
+                `;
+                channelsList.appendChild(li);
+            });
+        }
+
+    } catch (error) {
+        console.error('Failed to load dashboard:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadDashboard);
+</script>
+{% endblock %}

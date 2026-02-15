@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block title %}配置管理 - Nanobot 管理界面{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>配置管理</h2>
+    <div class="actions">
+        <button class="btn btn-refresh" onclick="loadConfig()">刷新</button>
+        <button class="btn btn-primary" onclick="saveConfig()">保存配置</button>
+    </div>
+</div>
+
+<div class="config-container">
+    <div class="config-section">
+        <h3>Agent 配置</h3>
+        <div class="loading" id="agents-loading">加载中...</div>
+        <div id="agents-config"></div>
+    </div>
+
+    <div class="config-section">
+        <h3>LLM 提供商</h3>
+        <div class="loading" id="providers-loading">加载中...</div>
+        <div id="providers-config"></div>
+    </div>
+
+    <div class="config-section">
+        <h3>工具配置</h3>
+        <div class="loading" id="tools-loading">加载中...</div>
+        <div id="tools-config"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let configData = {};
+
+async function loadConfig() {
+    try {
+        const res = await fetch('/api/config');
+        configData = await res.json();
+
+        // Agents
+        document.getElementById('agents-loading').style.display = 'none';
+        renderAgents(configData.agents || {});
+
+        // Providers
+        document.getElementById('providers-loading').style.display = 'none';
+        renderProviders(configData.providers || {});
+
+        // Tools
+        document.getElementById('tools-loading').style.display = 'none';
+        renderTools(configData.tools || {});
+
+    } catch (error) {
+        console.error('Failed to load config:', error);
+    }
+}
+
+function renderAgents(agents) {
+    const container = document.getElementById('agents-config');
+    if (!agents || Object.keys(agents).length === 0) {
+        container.innerHTML = '<div class="empty">暂无配置</div>';
+        return;
+    }
+
+    let html = '<div class="config-grid">';
+    for (const [name, config] of Object.entries(agents)) {
+        html += `
+            <div class="config-card">
+                <h4>${name}</h4>
+                <div class="config-item">
+                    <label>模型:</label>
+                    <span>${config.model || '-'}</span>
+                </div>
+                <div class="config-item">
+                    <label>工作目录:</label>
+                    <span>${config.workspace || '-'}</span>
+                </div>
+                <div class="config-item">
+                    <label>系统提示:</label>
+                    <span>${(config.system_prompt || '').substring(0, 50)}...</span>
+                </div>
+            </div>
+        `;
+    }
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function renderProviders(providers) {
+    const container = document.getElementById('providers-config');
+    if (!providers || Object.keys(providers).length === 0) {
+        container.innerHTML = '<div class="empty">暂无配置</div>';
+        return;
+    }
+
+    let html = '<div class="config-grid">';
+    for (const [name, config] of Object.entries(providers)) {
+        html += `
+            <div class="config-card">
+                <h4>${name}</h4>
+                <div class="config-item">
+                    <label>API Key:</label>
+                    <span class="sensitive">${config.api_key || '-'}</span>
+                </div>
+                <div class="config-item">
+                    <label>模型:</label>
+                    <span>${config.model || '-'}</span>
+                </div>
+                <div class="config-item">
+                    <label>Base URL:</label>
+                    <span>${config.base_url || '-'}</span>
+                </div>
+            </div>
+        `;
+    }
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function renderTools(tools) {
+    const container = document.getElementById('tools-config');
+    if (!tools || Object.keys(tools).length === 0) {
+        container.innerHTML = '<div class="empty">暂无配置</div>';
+        return;
+    }
+
+    let html = '<div class="config-list">';
+    for (const [name, config] of Object.entries(tools)) {
+        const enabled = config?.enabled !== false;
+        html += `
+            <div class="config-item-row ${enabled ? 'enabled' : 'disabled'}">
+                <span class="tool-name">${name}</span>
+                <span class="status-badge ${enabled ? 'success' : 'disabled'}">${enabled ? '已启用' : '已禁用'}</span>
+            </div>
+        `;
+    }
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+async function saveConfig() {
+    try {
+        const res = await fetch('/api/config/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(configData)
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            alert('配置已保存');
+        } else {
+            alert('保存失败: ' + data.error);
+        }
+    } catch (error) {
+        console.error('Failed to save config:', error);
+        alert('保存失败');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadConfig);
+</script>
+{% endblock %}
